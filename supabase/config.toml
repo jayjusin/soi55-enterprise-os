@@ -1,0 +1,32 @@
+# SOI55 Enterprise OS — Backend Phase 2 Supabase config
+# JWT verification is handled inside _shared/auth.ts (reads DB role, not JWT claims),
+# so functions are deployed with verify_jwt = false. Webhook auth uses X-SOI55-Secret.
+
+project_id = "soi55-enterprise-os"
+
+[functions.auth]
+verify_jwt = false
+
+[functions.api]
+verify_jwt = false
+
+[functions.upload]
+verify_jwt = false
+
+[functions.webhook]
+verify_jwt = false
+
+[functions.notifications]
+verify_jwt = false
+
+[functions.dashboard]
+verify_jwt = false
+
+[functions.users]
+verify_jwt = false
+
+[functions.ai]
+verify_jwt = false
+
+[functions.approvals]
+verify_jwt = false

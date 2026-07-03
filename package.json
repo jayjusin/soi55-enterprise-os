@@ -1,0 +1,24 @@
+{
+  "name": "soi55-backend-phase2",
+  "version": "2.0.0",
+  "description": "SOI55 Enterprise OS — Backend Phase 2: Supabase Edge Functions & API layer (Deno + TypeScript)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "bash scripts/deploy.sh",
+    "deploy:auth": "supabase functions deploy auth --no-verify-jwt",
+    "deploy:api": "supabase functions deploy api --no-verify-jwt",
+    "deploy:upload": "supabase functions deploy upload --no-verify-jwt",
+    "deploy:webhook": "supabase functions deploy webhook --no-verify-jwt",
+    "deploy:notifications": "supabase functions deploy notifications --no-verify-jwt",
+    "deploy:dashboard": "supabase functions deploy dashboard --no-verify-jwt",
+    "deploy:users": "supabase functions deploy users --no-verify-jwt",
+    "deploy:ai": "supabase functions deploy ai --no-verify-jwt",
+    "deploy:approvals": "supabase functions deploy approvals --no-verify-jwt",
+    "sql": "supabase db execute --file supabase/sql/10_business_rpcs.sql",
+    "secrets": "supabase secrets set --env-file .env"
+  },
+  "engines": { "node": ">=18" },
+  "keywords": ["supabase", "edge-functions", "deno", "soi55"],
+  "license": "UNLICENSED"
+}

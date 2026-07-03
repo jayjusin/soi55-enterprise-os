@@ -1,0 +1,269 @@
+openapi: 3.1.0
+info:
+  title: SOI55 Enterprise OS — Edge API
+  version: 2.0.0
+  description: |
+    Edge Function service layer connecting the Bolt frontend, Supabase,
+    n8n automation (#00–#20), and the AI Command Brain. All endpoints are
+    served under https://<project-ref>.supabase.co/functions/v1/<function>.
+
+    Auth: user endpoints require `Authorization: Bearer <supabase_jwt>`.
+    Webhook endpoints (webhooks-api) require `X-SOI55-Secret` instead.
+servers:
+  - url: https://{projectRef}.supabase.co/functions/v1
+    variables:
+      projectRef: { default: your-project-ref }
+security:
+  - bearerAuth: []
+tags:
+  - { name: Auth }
+  - { name: Users }
+  - { name: Dashboards }
+  - { name: CRUD }
+  - { name: Files }
+  - { name: Notifications }
+  - { name: AI }
+  - { name: Approvals }
+  - { name: Webhooks }
+
+paths:
+  /auth-api/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Email + password sign-in
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LoginRequest' } } }
+      responses:
+        '200': { description: Session issued, content: { application/json: { schema: { $ref: '#/components/schemas/SessionResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth-api/refresh:
+    post: { tags: [Auth], security: [], summary: Exchange refresh token, responses: { '200': { description: New session } } }
+  /auth-api/logout:
+    post: { tags: [Auth], summary: Revoke current session, responses: { '200': { description: Logged out } } }
+  /auth-api/password-reset:
+    post: { tags: [Auth], security: [], summary: Send password reset email, responses: { '200': { description: Always 200 (no enumeration) } } }
+  /auth-api/magic-link:
+    post: { tags: [Auth], security: [], summary: Send magic-link email, responses: { '200': { description: Sent } } }
+  /auth-api/session:
+    get: { tags: [Auth], summary: Validate session and return profile summary, responses: { '200': { description: Session context } } }
+  /auth-api/validate-role:
+    get:
+      tags: [Auth]
+      summary: Check caller meets a minimum role
+      parameters: [{ name: required, in: query, required: true, schema: { $ref: '#/components/schemas/UserRole' } }]
+      responses: { '200': { description: Allowed }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /auth-api/validate-outlet:
+    get:
+      tags: [Auth]
+      summary: Check caller may access an outlet
+      parameters: [{ name: outlet_id, in: query, required: true, schema: { type: string } }]
+      responses: { '200': { description: Allowed }, '403': { $ref: '#/components/responses/Forbidden' } }
+
+  /users-api/me:
+    get: { tags: [Users], summary: Own profile, responses: { '200': { description: Profile } } }
+    patch: { tags: [Users], summary: Update own safe profile fields, responses: { '200': { description: Updated } } }
+  /users-api/me/permissions:
+    get: { tags: [Users], summary: Own outlet permissions, responses: { '200': { description: Permissions } } }
+  /users-api/users:
+    get:
+      tags: [Users]
+      summary: List users (HOD+ all, AM own outlets)
+      parameters:
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/pageSize' }
+        - { name: search, in: query, schema: { type: string } }
+      responses: { '200': { description: Paginated users }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /users-api/users/{id}/role:
+    patch:
+      tags: [Users]
+      summary: Change a user role (executives only)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Role updated }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /users-api/area-managers:
+    get: { tags: [Users], summary: List area managers with outlets, responses: { '200': { description: AM list } } }
+
+  /dashboard-api/executive:
+    get: { tags: [Dashboards], summary: Executive snapshot + AI health (AM+), responses: { '200': { description: Snapshot }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /dashboard-api/operations:
+    get:
+      tags: [Dashboards]
+      summary: Operations dashboard (AM+)
+      parameters: [{ name: outlet_id, in: query, schema: { type: string } }]
+      responses: { '200': { description: Ops metrics } }
+  /dashboard-api/finance:
+    get: { tags: [Dashboards], summary: Finance dashboard (HOD+), responses: { '200': { description: Finance metrics }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /dashboard-api/marketing:
+    get: { tags: [Dashboards], summary: Marketing dashboard (HOD+), responses: { '200': { description: Marketing metrics } } }
+  /dashboard-api/warehouse:
+    get: { tags: [Dashboards], summary: Warehouse dashboard (AM+), responses: { '200': { description: Warehouse metrics } } }
+
+  /crud-api/{resource}:
+    get:
+      tags: [CRUD]
+      summary: List rows (paginated, filtered, sorted, searched)
+      parameters:
+        - { name: resource, in: path, required: true, schema: { type: string }, description: 'One of the whitelisted resources' }
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/pageSize' }
+        - { name: sortBy, in: query, schema: { type: string } }
+        - { name: sortDir, in: query, schema: { type: string, enum: [asc, desc] } }
+        - { name: search, in: query, schema: { type: string } }
+      responses: { '200': { description: Paginated list }, '404': { $ref: '#/components/responses/NotFound' } }
+    post:
+      tags: [CRUD]
+      summary: Create a row
+      parameters: [{ name: resource, in: path, required: true, schema: { type: string } }]
+      responses: { '201': { description: Created }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /crud-api/{resource}/{id}:
+    get:
+      tags: [CRUD]
+      summary: Read one row
+      parameters:
+        - { name: resource, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses: { '200': { description: Row }, '404': { $ref: '#/components/responses/NotFound' } }
+    patch:
+      tags: [CRUD]
+      summary: Update a row
+      parameters:
+        - { name: resource, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses: { '200': { description: Updated } }
+    delete:
+      tags: [CRUD]
+      summary: Delete (soft where supported)
+      parameters:
+        - { name: resource, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses: { '200': { description: Deleted } }
+
+  /files-api/upload:
+    post:
+      tags: [Files]
+      summary: Upload a file to a bucket by type
+      parameters: [{ name: type, in: query, required: true, schema: { type: string, enum: [avatar, face, maintenance, invoice, supplier, leave, visit, marketing] } }]
+      requestBody: { content: { multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } } } }
+      responses: { '201': { description: Uploaded } }
+  /files-api/signed-url:
+    post: { tags: [Files], summary: Create a signed URL for a private object, responses: { '200': { description: Signed URL } } }
+  /files-api/object:
+    delete: { tags: [Files], summary: Delete an object, responses: { '200': { description: Deleted } } }
+
+  /notifications-api/:
+    get: { tags: [Notifications], summary: List caller notifications, responses: { '200': { description: Paginated } } }
+  /notifications-api/unread-count:
+    get: { tags: [Notifications], summary: Unread badge count, responses: { '200': { description: Count } } }
+  /notifications-api/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark one read
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Marked } }
+  /notifications-api/send:
+    post: { tags: [Notifications], summary: Broadcast via #18 event bus (HOD+), responses: { '202': { description: Queued } } }
+
+  /ai-api/query:
+    post: { tags: [AI], summary: NL query to AI Command Brain (#20), responses: { '200': { description: AI answer }, '429': { $ref: '#/components/responses/RateLimited' } } }
+  /ai-api/context:
+    post: { tags: [AI], summary: Multi-module context via ai_fetch_context_data, responses: { '200': { description: Context } } }
+  /ai-api/recommendations:
+    get: { tags: [AI], summary: Latest AI recommendations, responses: { '200': { description: Recommendations } } }
+  /ai-api/predictions:
+    get: { tags: [AI], summary: Forecast + closure predictions, responses: { '200': { description: Predictions } } }
+  /ai-api/trigger-approve:
+    post: { tags: [AI], summary: Executive approves a queued workflow trigger, responses: { '200': { description: Decision recorded } } }
+
+  /approvals-api/pending:
+    get: { tags: [Approvals], summary: All pending approvals for caller, responses: { '200': { description: Pending items } } }
+  /approvals-api/purchase-order/{id}:
+    post:
+      tags: [Approvals]
+      summary: Approve/reject a PO (advances 5-level chain)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Decision applied } }
+  /approvals-api/leave/{id}:
+    post:
+      tags: [Approvals]
+      summary: Approve/reject staff leave (2-level chain)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Decision applied } }
+  /approvals-api/stock-transfer/{id}:
+    post:
+      tags: [Approvals]
+      summary: Approve a transfer → executes FEFO RPC
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Executed } }
+  /approvals-api/maintenance/{id}:
+    post:
+      tags: [Approvals]
+      summary: Approve/assign a maintenance ticket
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Assigned } }
+  /approvals-api/marketing/{id}:
+    post:
+      tags: [Approvals]
+      summary: Approve/reject a marketing message (HOD+)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Decision applied } }
+
+  /webhooks-api/ingest:
+    post:
+      tags: [Webhooks]
+      security: [{ webhookSecret: [] }]
+      summary: Durable idempotent event sink (n8n → Supabase)
+      parameters: [{ name: X-Idempotency-Key, in: header, schema: { type: string } }]
+      responses: { '200': { description: Ingested }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /webhooks-api/workflow-status:
+    post:
+      tags: [Webhooks]
+      security: [{ webhookSecret: [] }]
+      summary: n8n reports execution status → error_logs
+      responses: { '200': { description: Logged } }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    webhookSecret: { type: apiKey, in: header, name: X-SOI55-Secret }
+  parameters:
+    page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    pageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+  responses:
+    Unauthorized: { description: Missing/invalid credentials, content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } } }
+    Forbidden: { description: Insufficient role/permission, content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } } }
+    NotFound: { description: Resource not found, content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } } }
+    RateLimited: { description: Too many requests, content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } } }
+  schemas:
+    UserRole:
+      type: string
+      enum: [super_admin, managing_director, ceo, head_of_department, area_manager, supervisor, staff, vendor, investor]
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties: { email: { type: string, format: email }, password: { type: string, minLength: 8 } }
+    SessionResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: object
+          properties:
+            access_token: { type: string }
+            refresh_token: { type: string }
+            expires_at: { type: integer }
+    ApiError:
+      type: object
+      properties:
+        success: { type: boolean, const: false }
+        error:
+          type: object
+          properties: { code: { type: string }, message: { type: string } }
+    Pagination:
+      type: object
+      properties:
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
